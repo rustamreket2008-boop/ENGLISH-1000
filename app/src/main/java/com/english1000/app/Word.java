@@ -2,10 +2,10 @@ package com.english1000.app;
 
 public class Word {
 
-    private String number;
-    private String english;
-    private String pronunciation;
-    private String tajik;
+    private final String number;
+    private final String english;
+    private final String pronunciation;
+    private final String tajik;
 
     public Word(String number, String english,
                 String pronunciation, String tajik) {
