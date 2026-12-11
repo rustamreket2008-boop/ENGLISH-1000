@@ -1,3 +1,4 @@
+
 package com.english1000.app;
 
 import android.app.Activity;
@@ -8,218 +9,181 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.TranslateAnimation;
-import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
 
-import java.io.BufferedReader;
-import java.io.InputStream;
-import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 public class MainActivity extends Activity {
 
-    private final int BACKGROUND = Color.rgb(24, 20, 16);
-    private final int PAPER = Color.rgb(244, 231, 202);
-    private final int INK = Color.rgb(48, 37, 27);
-    private final int GOLD = Color.rgb(174, 126, 48);
-    private final int MUTED = Color.rgb(112, 91, 66);
-
     private final List<Word> words = new ArrayList<>();
+    private List<Word> displayedWords = new ArrayList<>();
 
+    private BookSettings settings;
+    private FavoritesManager favorites;
+    private ReadingHistory history;
+    private BookProgress progress;
+    private LearningStatistics statistics;
+    private FontSettings fontSettings;
+
+    private LinearLayout root;
     private LinearLayout pageContent;
-    private FrameLayout pageFrame;
     private TextView pageNumber;
     private TextView progressText;
+    private FrameLayout pageFrame;
 
     private int currentPage = 0;
     private int pageCount = 1;
     private float startX;
 
-    private static class Word {
-        String number, english, pronunciation, tajik;
+    private boolean nightMode;
+    private boolean showingFavorites = false;
+    private boolean showingSearch = false;
 
-        Word(String n, String e, String p, String t) {
-            number = n;
-            english = e;
-            pronunciation = p;
-            tajik = t;
-        }
-    }
+    private static final int WORDS_PER_PAGE = 10;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        getWindow().setStatusBarColor(BACKGROUND);
-        getWindow().setNavigationBarColor(BACKGROUND);
+        settings = new BookSettings(this);
+        favorites = new FavoritesManager(this);
+        history = new ReadingHistory(this);
+        statistics = new LearningStatistics(this);
+        fontSettings = new FontSettings(this);
 
-        loadWords();
-        pageCount = Math.max(1, (words.size() + 9) / 10);
+        nightMode = settings.isNightMode();
+
+        words.addAll(WordRepository.loadWords(this));
+
+        currentPage = settings.getLastPage();
+
+        progress = new BookProgress(words.size());
+        displayedWords.addAll(words);
+
+        updatePageCount();
+
+        currentPage = Math.max(
+                0, Math.min(currentPage, pageCount - 1)
+        );
 
         buildScreen();
         showPage(false);
     }
 
-    private void loadWords() {
-        try {
-            InputStream input = getAssets().open("words.txt");
-            BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(input, "UTF-8")
-            );
+    private void updatePageCount() {
+        pageCount = Math.max(
+                1,
+                (displayedWords.size() + WORDS_PER_PAGE - 1)
+                        / WORDS_PER_PAGE
+        );
+    }
 
-            String line;
+    private int backgroundColor() {
+        return BookTheme.getBackground(nightMode);
+    }
 
-            while ((line = reader.readLine()) != null) {
-                String[] parts = line.split("\\|", 4);
+    private int paperColor() {
+        return BookTheme.getPaper(nightMode);
+    }
 
-                if (parts.length == 4) {
-                    words.add(new Word(
-                            parts[0].trim(),
-                            parts[1].trim(),
-                            parts[2].trim(),
-                            parts[3].trim()
-                    ));
-                }
-            }
-
-            reader.close();
-
-        } catch (Exception e) {
-            Toast.makeText(this,
-                    "Хатогӣ дар words.txt",
-                    Toast.LENGTH_LONG).show();
-        }
+    private int textColor() {
+        return BookTheme.getText(nightMode);
     }
 
     private void buildScreen() {
-        LinearLayout root = new LinearLayout(this);
+
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(14), dp(12), dp(14), dp(12));
-        root.setBackgroundColor(BACKGROUND);
+        root.setPadding(dp(16), dp(15), dp(16), dp(15));
+        root.setBackgroundColor(backgroundColor());
 
         setContentView(root);
 
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-
-        ImageView logo = new ImageView(this);
-        logo.setImageResource(R.drawable.logo);
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-
-        header.addView(logo, new LinearLayout.LayoutParams(
-                dp(55), dp(55)));
-
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(dp(10), 0, 0, 0);
-
         TextView title = new TextView(this);
-        title.setText("ENGLISH-1000");
-        title.setTextColor(PAPER);
-        title.setTextSize(21);
-        title.setTypeface(null, Typeface.BOLD);
+        title.setText("📚 ENGLISH-1000");
+        title.setTextColor(Color.rgb(220, 175, 85));
+        title.setTextSize(27);
+        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setGravity(Gravity.CENTER);
+        root.addView(title);
 
         TextView subtitle = new TextView(this);
-        subtitle.setText("YOUR ENGLISH WORD BOOK");
-        subtitle.setTextColor(GOLD);
-        subtitle.setTextSize(10);
-        subtitle.setLetterSpacing(0.12f);
+        subtitle.setText("1000 калима • 100 саҳифа");
+        subtitle.setTextColor(Color.LTGRAY);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setTextSize(13);
+        root.addView(subtitle);
 
-        titles.addView(title);
-        titles.addView(subtitle);
+        LinearLayout tools = new LinearLayout(this);
+        tools.setGravity(Gravity.CENTER);
+        tools.setOrientation(LinearLayout.HORIZONTAL);
 
-        header.addView(titles);
-        root.addView(header);
+        addToolButton(tools, "🔎", this::openSearch);
+        addToolButton(tools, "⭐", this::showFavorites);
+        addToolButton(tools, "📝", this::startQuiz);
+        addToolButton(tools, "📊", this::showStatistics);
+        addToolButton(tools, "⚙", this::showSettings);
+
+        root.addView(tools);
 
         TextView hint = new TextView(this);
-        hint.setText("←  ВАРАҚРО БО АНГУШТ ГУЗАРОНЕД  →");
-        hint.setTextColor(GOLD);
-        hint.setTextSize(10);
+        hint.setText("← Барои варақгардонӣ ангушт занед →");
+        hint.setTextColor(Color.LTGRAY);
+        hint.setTextSize(12);
         hint.setGravity(Gravity.CENTER);
-        hint.setPadding(0, dp(12), 0, dp(12));
-
+        hint.setPadding(0, dp(10), 0, dp(10));
         root.addView(hint);
+
+        pageFrame = new FrameLayout(this);
+        pageFrame.setBackground(createBackground(
+                paperColor(), 16, Color.rgb(174, 126, 48)
+        ));
 
         LinearLayout book = new LinearLayout(this);
         book.setOrientation(LinearLayout.VERTICAL);
-        book.setPadding(dp(14), dp(16), dp(14), dp(16));
-        book.setBackground(paperBackground());
-
-        LinearLayout.LayoutParams bookParams =
-                new LinearLayout.LayoutParams(-1, 0, 1);
-
-        root.addView(book, bookParams);
+        book.setPadding(dp(18), dp(18), dp(18), dp(18));
 
         TextView bookTitle = new TextView(this);
-        bookTitle.setText("ENGLISH VOCABULARY");
-        bookTitle.setTextColor(GOLD);
-        bookTitle.setTextSize(13);
-        bookTitle.setTypeface(null, Typeface.BOLD);
+        bookTitle.setText("ENGLISH • ТОҶИКӢ");
+        bookTitle.setTextColor(textColor());
+        bookTitle.setTextSize(19);
+        bookTitle.setTypeface(Typeface.DEFAULT_BOLD);
         bookTitle.setGravity(Gravity.CENTER);
         book.addView(bookTitle);
 
-        View line = new View(this);
-        line.setBackgroundColor(GOLD);
-
-        LinearLayout.LayoutParams lineParams =
-                new LinearLayout.LayoutParams(-1, dp(1));
-
-        lineParams.setMargins(0, dp(10), 0, dp(10));
-        book.addView(line, lineParams);
-
         pageNumber = new TextView(this);
-        pageNumber.setTextColor(MUTED);
-        pageNumber.setTextSize(11);
+        pageNumber.setTextColor(Color.rgb(174, 126, 48));
         pageNumber.setGravity(Gravity.CENTER);
-        pageNumber.setPadding(0, 0, 0, dp(8));
-
+        pageNumber.setTextSize(13);
+        pageNumber.setPadding(0, dp(8), 0, dp(12));
         book.addView(pageNumber);
 
-        pageFrame = new FrameLayout(this);
-
-        book.addView(pageFrame,
-                new LinearLayout.LayoutParams(-1, 0, 1));
+        ScrollView scroll = new ScrollView(this);
 
         pageContent = new LinearLayout(this);
         pageContent.setOrientation(LinearLayout.VERTICAL);
 
-        pageFrame.addView(pageContent,
-                new FrameLayout.LayoutParams(-1, -1));
+        scroll.addView(pageContent);
+
+        book.addView(scroll, new LinearLayout.LayoutParams(
+                -1, 0, 1
+        ));
 
         progressText = new TextView(this);
-        progressText.setTextColor(MUTED);
-        progressText.setTextSize(10);
+        progressText.setTextColor(textColor());
         progressText.setGravity(Gravity.CENTER);
-        progressText.setPadding(0, dp(8), 0, 0);
-
+        progressText.setPadding(0, dp(12), 0, 0);
         book.addView(progressText);
 
-        View bottomLine = new View(this);
-        bottomLine.setBackgroundColor(GOLD);
+        pageFrame.addView(book);
 
-        LinearLayout.LayoutParams bottomParams =
-                new LinearLayout.LayoutParams(-1, dp(1));
+        root.addView(pageFrame, new LinearLayout.LayoutParams(
+                -1, 0, 1
+        ));
 
-        bottomParams.setMargins(0, dp(10), 0, dp(8));
-        book.addView(bottomLine, bottomParams);
-
-        TextView footer = new TextView(this);
-        footer.setText("✦  LEARN • READ • REMEMBER  ✦");
-        footer.setTextColor(GOLD);
-        footer.setTextSize(10);
-        footer.setGravity(Gravity.CENTER);
-
-        root.addView(footer,
-                new LinearLayout.LayoutParams(-1, dp(38)));
-
-        View.OnTouchListener swipeListener = (v, event) -> {
+        pageFrame.setOnTouchListener((v, event) -> {
             switch (event.getAction()) {
                 case MotionEvent.ACTION_DOWN:
                     startX = event.getX();
@@ -228,146 +192,164 @@ public class MainActivity extends Activity {
                 case MotionEvent.ACTION_UP:
                     float difference = event.getX() - startX;
 
-                    if (difference < -70) {
-                        nextPage();
-                    } else if (difference > 70) {
-                        previousPage();
+                    if (Math.abs(difference) > dp(45)) {
+                        if (difference < 0) {
+                            nextPage();
+                        } else {
+                            previousPage();
+                        }
                     }
-
-                    return true;
-            }
-
-            return true;
-        };
-
-        pageFrame.setOnTouchListener(swipeListener);
-        pageContent.setOnTouchListener(swipeListener);
-    }
-
-    private void showPage(boolean animate) {
-        pageContent.removeAllViews();
-
-        int start = currentPage * 10;
-        int end = Math.min(start + 10, words.size());
-
-        if (words.isEmpty()) {
-            TextView empty = makeText(
-                    "Калимаҳо ёфт нашуданд.",
-                    16, INK, true
-            );
-            pageContent.addView(empty);
-        } else {
-            for (int i = start; i < end; i++) {
-                addWord(words.get(i));
-            }
-        }
-
-        pageNumber.setText(
-                "САҲИФА  " + (currentPage + 1) +
-                "  /  " + pageCount
-        );
-
-        int percent = words.isEmpty() ? 0 :
-                (int) ((end * 100f) / words.size());
-
-        progressText.setText(
-                "ПЕШРАФТ: " + percent + "%"
-        );
-
-        if (animate) {
-            TranslateAnimation animation =
-                    new TranslateAnimation(
-                            dp(35), 0, 0, 0
-                    );
-            animation.setDuration(280);
-            pageContent.startAnimation(animation);
-        }
-    }
-
-    private void addWord(Word word) {
-        LinearLayout item = new LinearLayout(this);
-        item.setOrientation(LinearLayout.VERTICAL);
-        item.setPadding(dp(8), dp(5), dp(8), dp(5));
-
-        LinearLayout.LayoutParams params =
-                new LinearLayout.LayoutParams(-1, -2);
-
-        params.setMargins(0, dp(2), 0, dp(2));
-        pageContent.addView(item, params);
-
-        LinearLayout top = new LinearLayout(this);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-
-        TextView number = makeText(
-                word.number + ".", 13, GOLD, true
-        );
-
-        TextView english = makeText(
-                word.english, 17, INK, true
-        );
-
-        english.setPadding(dp(8), 0, 0, 0);
-
-        top.addView(number);
-        top.addView(english);
-
-        item.addView(top);
-
-        TextView pronunciation = makeText(
-                word.pronunciation, 11, MUTED, false
-        );
-        pronunciation.setPadding(dp(25), 0, 0, 0);
-        item.addView(pronunciation);
-
-        TextView tajik = makeText(
-                word.tajik, 13, INK, false
-        );
-        tajik.setPadding(dp(25), 0, 0, 0);
-        item.addView(tajik);
-
-        View separator = new View(this);
-        separator.setBackgroundColor(
-                Color.rgb(218, 203, 174)
-        );
-
-        LinearLayout.LayoutParams sepParams =
-                new LinearLayout.LayoutParams(-1, dp(1));
-
-        sepParams.setMargins(0, dp(3), 0, 0);
-        item.addView(separator, sepParams);
-
-        item.setOnTouchListener((v, event) -> {
-            switch (event.getAction()) {
-                case MotionEvent.ACTION_DOWN:
-                    startX = event.getRawX();
-                    return true;
-
-                case MotionEvent.ACTION_UP:
-                    float diff = event.getRawX() - startX;
-
-                    if (diff < -70) nextPage();
-                    else if (diff > 70) previousPage();
-
                     return true;
             }
             return true;
         });
+
+        TextView footer = new TextView(this);
+        footer.setText("ENGLISH-1000  •  Омӯзиши ҳаррӯза");
+        footer.setTextColor(Color.rgb(174, 126, 48));
+        footer.setGravity(Gravity.CENTER);
+        footer.setPadding(0, dp(12), 0, 0);
+        root.addView(footer);
     }
 
-    private TextView makeText(
-            String value, float size, int color, boolean bold) {
+    private void addToolButton(
+            LinearLayout parent, String text, Runnable action) {
 
-        TextView text = new TextView(this);
-        text.setText(value);
-        text.setTextSize(size);
-        text.setTextColor(color);
+        Button button = new Button(this);
+        button.setText(text);
+        button.setTextSize(17);
+        button.setPadding(dp(3), 0, dp(3), 0);
+        button.setOnClickListener(v -> action.run());
 
-        if (bold) {
-            text.setTypeface(null, Typeface.BOLD);
+        parent.addView(button, new LinearLayout.LayoutParams(
+                0, dp(48), 1
+        ));
+    }
+
+    private void showPage(boolean animate) {
+
+        updatePageCount();
+
+        currentPage = Math.max(
+                0, Math.min(currentPage, pageCount - 1)
+        );
+
+        Runnable update = () -> {
+            pageContent.removeAllViews();
+
+            int start = currentPage * WORDS_PER_PAGE;
+            int end = Math.min(
+                    start + WORDS_PER_PAGE,
+                    displayedWords.size()
+            );
+
+            for (int i = start; i < end; i++) {
+                addWord(displayedWords.get(i));
+            }
+
+            pageNumber.setText(
+                    "САҲИФА " + (currentPage + 1)
+                            + " / " + pageCount
+            );
+
+            progress.updatePage(currentPage, WORDS_PER_PAGE);
+
+            progressText.setText(
+                    "Пешрафт: " + progress.getPercent() + "%"
+            );
+
+            settings.savePage(currentPage);
+            history.addPage(currentPage + 1);
+
+            if (!showingFavorites && !showingSearch) {
+                statistics.saveLearnedWords(
+                        Math.min(
+                                words.size(),
+                                (currentPage + 1) * WORDS_PER_PAGE
+                        )
+                );
+            }
+        };
+
+        if (animate) {
+            PageTurnAnimator.animate(pageFrame, update);
+        } else {
+            update.run();
         }
+    }
 
-        return text;
+    private void addWord(Word word) {
+
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(12), dp(9), dp(12), dp(9));
+
+        GradientDrawable background = createBackground(
+                nightMode
+                        ? Color.rgb(45, 48, 57)
+                        : Color.rgb(250, 243, 224),
+                10,
+                Color.rgb(210, 190, 150)
+        );
+
+        card.setBackground(background);
+
+        TextView english = new TextView(this);
+        english.setText(
+                word.getNumber() + ".  " + word.getEnglish()
+        );
+        english.setTextColor(textColor());
+        english.setTextSize(fontSettings.getSize());
+        english.setTypeface(Typeface.DEFAULT_BOLD);
+
+        card.addView(english);
+
+        TextView pronunciation = new TextView(this);
+        pronunciation.setText(
+                "🔊  " + word.getPronunciation()
+        );
+        pronunciation.setTextColor(
+                Color.rgb(174, 126, 48)
+        );
+        pronunciation.setTextSize(13);
+        card.addView(pronunciation);
+
+        TextView tajik = new TextView(this);
+        tajik.setText(word.getTajik());
+        tajik.setTextColor(textColor());
+        tajik.setTextSize(fontSettings.getSize() - 1);
+        card.addView(tajik);
+
+        Button favoriteButton = new Button(this);
+
+        favoriteButton.setText(
+                favorites.isFavorite(word.getNumber())
+                        ? "★ Дар дӯстдоштаҳо"
+                        : "☆ Ба дӯстдоштаҳо"
+        );
+
+        favoriteButton.setTextSize(10);
+
+        favoriteButton.setOnClickListener(v -> {
+            if (favorites.isFavorite(word.getNumber())) {
+                favorites.remove(word.getNumber());
+                favoriteButton.setText("☆ Ба дӯстдоштаҳо");
+            } else {
+                favorites.add(word.getNumber());
+                favoriteButton.setText("★ Дар дӯстдоштаҳо");
+            }
+        });
+
+        card.addView(favoriteButton);
+
+        LinearLayout.LayoutParams params =
+                new LinearLayout.LayoutParams(
+                        -1, -2
+                );
+
+        params.bottomMargin = dp(9);
+
+        pageContent.addView(card, params);
     }
 
     private void nextPage() {
@@ -384,16 +366,278 @@ public class MainActivity extends Activity {
         }
     }
 
-    private GradientDrawable paperBackground() {
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(PAPER);
-        bg.setCornerRadius(dp(5));
-        bg.setStroke(dp(3), GOLD);
-        return bg;
+    private void openSearch() {
+
+        EditText input = new EditText(this);
+        input.setSingleLine(true);
+        input.setHint("Калимаи англисӣ ё тоҷикӣ...");
+
+        new AlertDialogBuilder(this)
+                .showSearch(input);
+    }
+
+    private class AlertDialogBuilder {
+
+        private final Activity activity;
+
+        AlertDialogBuilder(Activity activity) {
+            this.activity = activity;
+        }
+
+        void showSearch(EditText input) {
+            new android.app.AlertDialog.Builder(activity)
+                    .setTitle("Ҷустуҷӯи калима")
+                    .setView(input)
+                    .setPositiveButton("Ҷустуҷӯ", (d, w) -> {
+                        List<Word> result =
+                                WordSearch.search(
+                                        words,
+                                        input.getText().toString()
+                                );
+
+                        displayedWords.clear();
+                        displayedWords.addAll(result);
+
+                        showingSearch = true;
+                        showingFavorites = false;
+                        currentPage = 0;
+
+                        showPage(false);
+                    })
+                    .setNegativeButton("Бекор", null)
+                    .show();
+        }
+    }
+
+    private void showFavorites() {
+
+        Set<String> saved = favorites.getAll();
+
+        displayedWords.clear();
+
+        for (Word word : words) {
+            if (saved.contains(word.getNumber())) {
+                displayedWords.add(word);
+            }
+        }
+
+        showingFavorites = true;
+        showingSearch = false;
+        currentPage = 0;
+
+        showPage(false);
+
+        Toast.makeText(
+                this,
+                "Дӯстдоштаҳо: " + displayedWords.size(),
+                Toast.LENGTH_SHORT
+        ).show();
+    }
+
+    private void startQuiz() {
+
+        QuizManager quiz = new QuizManager(words);
+
+        if (words.size() < 4) {
+            Toast.makeText(
+                    this, "Калимаҳо кофӣ нестанд",
+                    Toast.LENGTH_SHORT
+            ).show();
+            return;
+        }
+
+        quiz.reset();
+
+        showQuizQuestion(quiz, 0, 5);
+    }
+
+    private void showQuizQuestion(
+            QuizManager quiz, int questionNumber, int total) {
+
+        if (questionNumber >= total) {
+            statistics.saveCorrectAnswers(
+                    statistics.getCorrectAnswers()
+                            + quiz.getScore()
+            );
+
+            new android.app.AlertDialog.Builder(this)
+                    .setTitle("Натиҷаи тест")
+                    .setMessage(
+                            "Ҷавобҳои дуруст: "
+                                    + quiz.getScore()
+                                    + " аз " + total
+                    )
+                    .setPositiveButton("Хуб", null)
+                    .show();
+
+            return;
+        }
+
+        QuizQuestion question = quiz.createQuestion();
+
+        if (question == null) return;
+
+        String[] options = question.getOptions();
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(
+                        "Тест " + (questionNumber + 1)
+                                + " / " + total
+                )
+                .setMessage(
+                        "Тарҷумаи ин калима чист?\n\n"
+                                + question.getQuestion()
+                )
+                .setSingleChoiceItems(
+                        options, -1,
+                        (dialog, selected) -> {
+                            boolean correct =
+                                    quiz.checkAnswer(
+                                            question, selected
+                                    );
+
+                            dialog.dismiss();
+
+                            Toast.makeText(
+                                    this,
+                                    correct
+                                            ? "Офарин! Ҷавоби дуруст!"
+                                            : "Ҷавоби нодуруст",
+                                    Toast.LENGTH_SHORT
+                            ).show();
+
+                            showQuizQuestion(
+                                    quiz,
+                                    questionNumber + 1,
+                                    total
+                            );
+                        }
+                )
+                .setCancelable(false)
+                .show();
+    }
+
+    private void showStatistics() {
+
+        String message =
+                "Калимаҳои омӯхташуда: "
+                        + statistics.getLearnedWords()
+                        + "\nҶавобҳои дуруст: "
+                        + statistics.getCorrectAnswers()
+                        + "\nТаърихи хондан: "
+                        + history.getHistory().size()
+                        + " саҳифа";
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("📊 Омори омӯзиш")
+                .setMessage(message)
+                .setPositiveButton("Хуб", null)
+                .show();
+    }
+
+    private void showSettings() {
+
+        String[] options = {
+                "Ҳолати шабона",
+                "Калон кардани ҳарф",
+                "Хурд кардани ҳарф",
+                "Калимаи рӯз",
+                "Ҳамаи калимаҳо"
+        };
+
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("⚙ Танзимот")
+                .setItems(options, (dialog, which) -> {
+
+                    switch (which) {
+
+                        case 0:
+                            nightMode = !nightMode;
+                            settings.saveNightMode(nightMode);
+                            buildScreen();
+                            showPage(false);
+                            break;
+
+                        case 1:
+                            fontSettings.increase();
+                            showPage(false);
+                            break;
+
+                        case 2:
+                            fontSettings.decrease();
+                            showPage(false);
+                            break;
+
+                        case 3:
+                            Word today =
+                                    WordOfTheDay.getToday(words);
+
+                            if (today != null) {
+                                new android.app.AlertDialog.Builder(this)
+                                        .setTitle("Калимаи рӯз")
+                                        .setMessage(
+                                                today.getEnglish()
+                                                        + "\n"
+                                                        + today.getPronunciation()
+                                                        + "\n"
+                                                        + today.getTajik()
+                                        )
+                                        .setPositiveButton("Хуб", null)
+                                        .show();
+                            }
+                            break;
+
+                        case 4:
+                            displayedWords.clear();
+                            displayedWords.addAll(words);
+
+                            showingFavorites = false;
+                            showingSearch = false;
+                            currentPage = 0;
+
+                            showPage(false);
+                            break;
+                    }
+                })
+                .show();
+    }
+
+    private GradientDrawable createBackground(
+            int color, int radius, int strokeColor) {
+
+        GradientDrawable drawable =
+                new GradientDrawable();
+
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        drawable.setStroke(dp(1), strokeColor);
+
+        return drawable;
     }
 
     private int dp(float value) {
-        return (int) (value * getResources()
-                .getDisplayMetrics().density + 0.5f);
+        return (int) (
+                value * getResources()
+                        .getDisplayMetrics().density
+        );
+    }
+
+    @Override
+    public void onBackPressed() {
+
+        if (showingFavorites || showingSearch) {
+
+            displayedWords.clear();
+            displayedWords.addAll(words);
+
+            showingFavorites = false;
+            showingSearch = false;
+            currentPage = 0;
+
+            showPage(false);
+
+        } else {
+            super.onBackPressed();
+        }
     }
 }
